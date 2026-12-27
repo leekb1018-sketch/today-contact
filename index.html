@@ -11,10 +11,11 @@ h1{font-size:26px;margin:8px 0}h2{font-size:15px;margin:22px 0 8px}
 .card{background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:12px;margin:8px 0;display:flex;gap:12px;align-items:center}
 .late .card{border-color:#d9480f;background:#fff4ee}.late h2{color:#c2410c}
 .round{width:32px;height:32px;border-radius:50%;border:2px solid #64748b;background:none;flex:none;cursor:pointer}
-.who{flex:1;min-width:0;overflow-wrap:anywhere}small{color:#5b6678;display:block}
+.who{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;border:0;padding:0;background:none;cursor:pointer}small{color:#5b6678;display:block}
 input,button{font:inherit;border:1px solid #c3ccd8;border-radius:8px;padding:8px;background:#fff;color:inherit}
 form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}form .wide{grid-column:1/-1}
 button.go{background:#0f766e;border-color:#0f766e;color:#fff}
+button.danger{color:#b91c1c;border-color:#b91c1c}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 #msg{color:#b91c1c;min-height:1.5em}
 </style>
@@ -24,6 +25,7 @@ button.go{background:#0f766e;border-color:#0f766e;color:#fff}
 <h1>오늘 연락</h1>
 <small>자료는 이 브라우저에만 저장돼요. 회사 고객정보는 넣지 마세요.</small>
 <div id="msg" role="status"></div>
+<small>이름을 누르면 수정하거나 삭제할 수 있어요.</small>
 <div id="list"></div>
 <h2>새로 추가</h2>
 <form id="add">
@@ -38,6 +40,17 @@ button.go{background:#0f766e;border-color:#0f766e;color:#fff}
     <div class="wide">완료했어요. 다음 연락일이 있으면 고르세요.</div>
     <input class="wide" type="date" id="nextDate" aria-label="다음 연락일">
     <button value="cancel">취소</button><button value="ok" class="go">완료</button>
+  </form>
+</dialog>
+<dialog id="edit">
+  <form method="dialog">
+    <input class="wide" name="who" maxlength="40" required aria-label="이름 또는 별칭">
+    <input name="date" type="date" required aria-label="연락일">
+    <input name="time" type="time" aria-label="시간(선택)">
+    <input class="wide" name="memo" maxlength="300" placeholder="메모(선택)" aria-label="메모">
+    <button class="wide go" value="save">수정 저장</button>
+    <button value="delete" class="danger" formnovalidate>삭제</button>
+    <button value="cancel" formnovalidate>취소</button>
   </form>
 </dialog>
 <h2>백업</h2>
@@ -76,9 +89,10 @@ function render() {
     const box = el('section', '', cls); box.append(el('h2', title + ' ' + rows.length));
     if (!rows.length) box.append(el('small', '오늘 연락할 곳이 없어요.'));
     for (const i of rows) {
-      const card = el('div', '', 'card'), done = el('button', '', 'round'), who = el('div', '', 'who');
+      const card = el('div', '', 'card'), done = el('button', '', 'round'), who = el('button', '', 'who');
+      who.onclick = () => edit(i);
       done.setAttribute('aria-label', i.name + ' 완료'); done.onclick = () => finish(i.id);
-      who.append(el('div', i.name), el('small', [i.date, i.time, i.memo].filter(Boolean).join(' · ')));
+      who.append(el('span', i.name), el('small', [i.date, i.time, i.memo].filter(Boolean).join(' · ')));
       card.append(done, who); box.append(card);
     }
     list.append(box);
@@ -87,6 +101,15 @@ function render() {
 function finish(id) {
   const d = $('#next'); $('#nextDate').value = ''; d.returnValue = ''; d.showModal();
   d.onclose = () => { if (d.returnValue === 'ok') change(items => Core.complete(items, id, $('#nextDate').value, newId())); };
+}
+function edit(i) {
+  const d = $('#edit'), f = d.querySelector('form');
+  f.who.value = i.name; f.date.value = i.date; f.time.value = i.time; f.memo.value = i.memo;
+  d.returnValue = ''; d.showModal();
+  d.onclose = () => {
+    if (d.returnValue === 'save') change(items => Core.update(items, i.id, { name: f.who.value, date: f.date.value, time: f.time.value, memo: f.memo.value }));
+    if (d.returnValue === 'delete' && confirm(i.name + ' 항목을 삭제할까요? 바로 뒤에는 "직전 상태로"로 되돌릴 수 있어요.')) change(items => Core.remove(items, i.id));
+  };
 }
 $('#add').onsubmit = e => {
   e.preventDefault(); const f = e.target;

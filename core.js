@@ -65,6 +65,12 @@
     if (nextDate) out.push({ ...hit, id: newId, date: nextDate, time: '', done: false });
     return out;
   }
-  const api = { KEY, PREV, validDate, parse, serialize, load, save, undo, view, complete };
+  // 수정은 ID와 완료 여부를 바꾸지 않는다. 값 검사는 save에서 한다.
+  function update(items, id, fields) {
+    return items.map(i => i.id === id ? { ...i, name: fields.name, date: fields.date,
+      time: fields.time, memo: fields.memo } : i);
+  }
+  const remove = (items, id) => items.filter(i => i.id !== id);
+  const api = { KEY, PREV, validDate, parse, serialize, load, save, undo, view, complete, update, remove };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
