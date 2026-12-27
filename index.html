@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오늘 연락</title>
+<style>
+body{margin:0;background:#f4f6f8;color:#172033;font:16px/1.5 system-ui,"Malgun Gothic",sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:26px;margin:8px 0}h2{font-size:15px;margin:22px 0 8px}
+.card{background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:12px;margin:8px 0;display:flex;gap:12px;align-items:center}
+.late .card{border-color:#d9480f;background:#fff4ee}.late h2{color:#c2410c}
+.round{width:32px;height:32px;border-radius:50%;border:2px solid #64748b;background:none;flex:none;cursor:pointer}
+.who{flex:1;min-width:0;overflow-wrap:anywhere}small{color:#5b6678;display:block}
+input,button{font:inherit;border:1px solid #c3ccd8;border-radius:8px;padding:8px;background:#fff;color:inherit}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}form .wide{grid-column:1/-1}
+button.go{background:#0f766e;border-color:#0f766e;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#msg{color:#b91c1c;min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+<h1>오늘 연락</h1>
+<small>자료는 이 브라우저에만 저장돼요. 회사 고객정보는 넣지 마세요.</small>
+<div id="msg" role="status"></div>
+<div id="list"></div>
+<h2>새로 추가</h2>
+<form id="add">
+  <input class="wide" name="who" placeholder="이름 또는 별칭" maxlength="40" required aria-label="이름 또는 별칭">
+  <input name="date" type="date" required aria-label="연락일">
+  <input name="time" type="time" aria-label="시간(선택)">
+  <input class="wide" name="memo" placeholder="메모(선택)" maxlength="300" aria-label="메모">
+  <button class="wide go">저장</button>
+</form>
+<dialog id="next">
+  <form method="dialog">
+    <div class="wide">완료했어요. 다음 연락일이 있으면 고르세요.</div>
+    <input class="wide" type="date" id="nextDate" aria-label="다음 연락일">
+    <button value="cancel">취소</button><button value="ok" class="go">완료</button>
+  </form>
+</dialog>
+<h2>백업</h2>
+<div class="row">
+  <button id="backup">백업 파일 저장</button>
+  <button id="restore">백업에서 복원</button>
+  <button id="undo">직전 상태로</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</div>
+<small>브라우저 데이터를 지우면 사라져요. 자주 백업하세요.</small>
+</main>
+<script src="core.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const say = t => { $('#msg').textContent = t; };
+let store;
+try { store = window.localStorage; } catch (e) { store = { getItem() { throw new Error('이 브라우저는 저장을 허용하지 않아요'); }, setItem() { throw new Error('저장할 수 없어요'); } }; }
+
+// 저장 직전에 다시 읽어, 다른 탭의 변경을 덮어쓰지 않는다.
+function change(fn) {
+  const now = Core.load(store);
+  if (now.error) { say(now.error + ' — 기존 자료를 지키려고 저장하지 않았어요.'); return false; }
+  try { Core.save(store, fn(now.items)); say(''); render(); return true; }
+  catch (e) { say(e.message); return false; }
+}
+function el(tag, text, cls) { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; }
+function render() {
+  const { items, error } = Core.load(store);
+  const list = $('#list'); list.replaceChildren();
+  if (error) { say(error + ' — 자료를 읽지 못했어요. 백업에서 복원할 수 있어요.'); return; }
+  const v = Core.view(items, today());
+  for (const [title, rows, cls] of [['지난 연락', v.late, 'late'], ['오늘', v.today, ''], ['예정', v.later, '']]) {
+    if (!rows.length && title !== '오늘') continue;
+    const box = el('section', '', cls); box.append(el('h2', title + ' ' + rows.length));
+    if (!rows.length) box.append(el('small', '오늘 연락할 곳이 없어요.'));
+    for (const i of rows) {
+      const card = el('div', '', 'card'), done = el('button', '', 'round'), who = el('div', '', 'who');
+      done.setAttribute('aria-label', i.name + ' 완료'); done.onclick = () => finish(i.id);
+      who.append(el('div', i.name), el('small', [i.date, i.time, i.memo].filter(Boolean).join(' · ')));
+      card.append(done, who); box.append(card);
+    }
+    list.append(box);
+  }
+}
+function finish(id) {
+  const d = $('#next'); $('#nextDate').value = ''; d.returnValue = ''; d.showModal();
+  d.onclose = () => { if (d.returnValue === 'ok') change(items => Core.complete(items, id, $('#nextDate').value, newId())); };
+}
+$('#add').onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  const item = { id: newId(), name: f.who.value, date: f.date.value, time: f.time.value, memo: f.memo.value };
+  if (change(items => [...items, item])) { f.reset(); f.date.value = today(); }
+};
+$('#backup').onclick = () => {
+  const now = Core.load(store);
+  if (now.error) return say(now.error);
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([Core.serialize(now.items)], { type: 'application/json' }));
+  a.download = '오늘연락-백업-' + today() + '.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#restore').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    const items = Core.parse(await file.text());
+    if (!confirm(items.length + '건으로 바꿀까요? 지금 자료는 "직전 상태로"에 남아요.')) return;
+    Core.save(store, items); say(''); render();
+  } catch (err) { say(err.message + ' — 기존 자료는 그대로예요.'); }
+};
+$('#undo').onclick = () => { try { Core.undo(store); say(''); render(); } catch (e) { say(e.message); } };
+window.onstorage = render;
+$('#add').date.value = today();
+render();
+</script>
+</body>
+</html>
